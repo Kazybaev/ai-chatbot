@@ -1,0 +1,12 @@
+# Local development override for chatwoot/docker-compose.yml.
+# Layer on top of the base compose:
+#   cd chatwoot
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# Publishes Rails UI on host:3000 so you can open http://localhost:3000
+# without going through Caddy.
+
+services:
+  rails:
+    ports:
+      - "3000:3000"

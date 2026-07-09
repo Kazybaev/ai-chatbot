@@ -1,0 +1,131 @@
+name: ${STACK_NAME:-supportbot}
+
+networks:
+  appnet:
+    name: ${STACK_NAME:-supportbot}_net
+    driver: bridge
+
+volumes:
+  fastapi_data:
+  caddy_data:
+  caddy_config:
+  uptime_kuma_data:
+  # Cross-compose volumes (owned by the chatwoot / evolution sibling
+  # projects). Declared external so the backup service can read them.
+  # Names track STACK_NAME so they line up with those projects' volumes.
+  chatwoot_storage_data:
+    external: true
+    name: ${STACK_NAME:-supportbot}-chatwoot_storage_data
+  evolution_instances:
+    external: true
+    name: ${STACK_NAME:-supportbot}-evolution_evolution_instances
+  evolution_store:
+    external: true
+    name: ${STACK_NAME:-supportbot}-evolution_evolution_store
+
+# Shared log-rotation policy. Docker's default json-file driver has NO
+# rotation, so on a long-running host the log files grow until the disk
+# fills. Cap each container at 5 files × 10 MB = 50 MB max on disk.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  fastapi:
+    build:
+      context: ./fastapi
+    container_name: ${STACK_NAME:-supportbot}-fastapi
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_PATH: /data/state.sqlite
+    volumes:
+      - fastapi_data:/data
+    networks:
+      - appnet
+    expose:
+      - "8000"
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2.8
+    container_name: ${STACK_NAME:-supportbot}-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - appnet
+    depends_on:
+      - fastapi
+    logging: *default-logging
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: ${STACK_NAME:-supportbot}-uptime
+    restart: unless-stopped
+    volumes:
+      - uptime_kuma_data:/app/data
+    networks:
+      - appnet
+    expose:
+      - "3001"
+    logging: *default-logging
+
+  backup:
+    build:
+      context: ./backup
+    container_name: ${STACK_NAME:-supportbot}-backup
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      TZ: ${TIMEZONE:-UTC}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 3 * * *}
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      RUN_ON_START: ${BACKUP_RUN_ON_START:-0}
+    volumes:
+      - ./backups:/backups
+      - chatwoot_storage_data:/volumes/chatwoot_storage:ro
+      - evolution_instances:/volumes/evolution_instances:ro
+      - evolution_store:/volumes/evolution_store:ro
+      # rw, not ro: backup.sh takes a consistent snapshot via sqlite3
+      # `.backup`, and a WAL-mode reader must be able to create/touch the
+      # -shm file next to the database.
+      - fastapi_data:/volumes/fastapi_data
+      - uptime_kuma_data:/volumes/uptime_kuma_data:ro
+    networks:
+      - appnet
+    logging: *default-logging
+
+  # Live multi-service log viewer. Reads docker.sock (read-only) and
+  # renders a web UI that streams logs of every container on the host,
+  # with text filtering and per-service tabs. No persistence — for that
+  # we'd add Loki+Promtail. See docs/runbook.md §4 for access URL.
+  dozzle:
+    image: amir20/dozzle:v8
+    container_name: ${STACK_NAME:-supportbot}-dozzle
+    restart: unless-stopped
+    environment:
+      DOZZLE_LEVEL: info
+      DOZZLE_NO_ANALYTICS: "true"
+      # Single-user basic auth. Set DOZZLE_AUTH_USER/PASSWORD in .env to
+      # enable; leave empty for no auth (dev only — Dozzle reads logs
+      # which contain tokens & sensitive customer data).
+      DOZZLE_AUTH_PROVIDER: ${DOZZLE_AUTH_PROVIDER:-none}
+      DOZZLE_USERNAME: ${DOZZLE_AUTH_USER:-}
+      DOZZLE_PASSWORD: ${DOZZLE_AUTH_PASSWORD:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - appnet
+    expose:
+      - "8080"
+    logging: *default-logging

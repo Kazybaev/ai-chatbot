@@ -1,0 +1,43 @@
+name: ${STACK_NAME:-tenant}
+
+# Коннектор ОДНОГО клиента для модели A½.
+# Запускается из папки кейса: deployments/<кейс>/
+#   docker compose --env-file .env -f ../example/connector.compose.yml up -d --build
+# (или скопируйте этот файл в deployments/<кейс>/connector.compose.yml).
+#
+# Тяжёлые слои (Chatwoot / Dify / Evolution) — общие, живут в платформе
+# (deployments/_platform). Здесь — только крошечный per-tenant коннектор,
+# запинненный env-ом на Account/app/instance этого клиента.
+#
+# Наружу НЕ публикуется: Chatwoot зовёт его изнутри platform_net по имени
+# ${STACK_NAME}-fastapi:8000. Поэтому в Agent Bot клиента outgoing_url =
+#   http://${STACK_NAME}-fastapi:8000/chatwoot/webhook/<BOT_WEBHOOK_PATH>
+
+networks:
+  platform_net:
+    external: true
+
+volumes:
+  fastapi_data:
+
+services:
+  fastapi:
+    build:
+      context: ../../fastapi
+    container_name: ${STACK_NAME:?set STACK_NAME}-fastapi
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_PATH: /data/state.sqlite
+    volumes:
+      - fastapi_data:/data
+    networks:
+      - platform_net
+    expose:
+      - "8000"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

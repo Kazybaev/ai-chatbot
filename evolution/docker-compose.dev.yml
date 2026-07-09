@@ -1,0 +1,12 @@
+# Local development override for evolution/docker-compose.yml.
+#
+#   cd evolution
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# Publishes the Evolution Manager UI / REST API on host:8080.
+# The host can then reach it at http://localhost:8080.
+
+services:
+  evolution-api:
+    ports:
+      - "8080:8080"

@@ -1,0 +1,60 @@
+# Общий фронт-прокси платформы A½ (один на всех клиентов).
+#
+# Наружу публикуется ТОЛЬКО Chatwoot (операторы всех клиентов + входящие
+# webhook push-каналов). Админки Dify/Evolution/Uptime — под IP-allowlist.
+# Коннекторы клиентов здесь НЕ проксируются: Chatwoot зовёт их изнутри
+# сети platform_net по имени <кейс>-fastapi:8000.
+#
+# Требует переменные окружения (из .env этого compose):
+#   PUBLIC_DOMAIN   — базовый домен, напр. support.example.com
+#   CADDY_EMAIL     — почта для Let's Encrypt
+#   ADMIN_ALLOW_CIDR — CIDR офиса/VPN для админок, напр. 203.0.113.0/24
+
+{
+    email {$CADDY_EMAIL}
+}
+
+# --- Chatwoot: единственный публичный вход -------------------------------
+# Веб-UI операторов ВСЕХ клиентов (каждый видит только свой Account) и
+# приёмник входящих webhook Telegram/Meta/веб-виджета.
+chat.{$PUBLIC_DOMAIN} {
+    reverse_proxy chatwoot:3000
+}
+
+# --- Dify admin: только для нас, по allowlist ----------------------------
+dify.{$PUBLIC_DOMAIN} {
+    @allowed remote_ip {$ADMIN_ALLOW_CIDR}
+    handle @allowed {
+        reverse_proxy dify-api:5001
+    }
+    handle {
+        respond 403
+    }
+}
+
+# --- Evolution manager: только для нас ------------------------------------
+evolution.{$PUBLIC_DOMAIN} {
+    @allowed remote_ip {$ADMIN_ALLOW_CIDR}
+    handle @allowed {
+        reverse_proxy evolution-api:8080
+    }
+    handle {
+        respond 403
+    }
+}
+
+# --- Uptime Kuma: только для нас ------------------------------------------
+uptime.{$PUBLIC_DOMAIN} {
+    @allowed remote_ip {$ADMIN_ALLOW_CIDR}
+    handle @allowed {
+        reverse_proxy uptime-kuma:3001
+    }
+    handle {
+        respond 403
+    }
+}
+
+# Примечание про Cloudflare Tunnel:
+# если у хоста нет публичного IP, вместо портов 80/443 наружу поднимается
+# cloudflared с single-hostname chat.<домен> → этот Caddy:443. Тогда Telegram/
+# Meta достучатся до вебхуков Chatwoot, а админки остаются за CF Access.

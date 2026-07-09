@@ -1,0 +1,94 @@
+# Caddy reverse proxy.
+#
+# Two modes coexist:
+#  - `.lan` hosts use `tls internal` (Caddy's local CA, no internet needed).
+#    For browsers to trust them, install Caddy's root CA on the operator's
+#    machine — see docs/runbook.md §4 "HTTPS / Caddy".
+#  - Public hosts (commented at the bottom) use Let's Encrypt via the
+#    HTTP-01 challenge — requires real DNS pointing here and port 80
+#    reachable from the internet.
+
+# Global options block intentionally empty in dev (we only use
+# `tls internal` per host). For prod, add an `email` line for Let's
+# Encrypt renewal notices — see the PROD section at the bottom.
+
+# ------------------------------------------------------------------ DEV
+# Local-only access. Each operator machine needs entries in its hosts
+# file pointing these names at 127.0.0.1 (or the docker host).
+
+# FastAPI connector — operator inspection of /health ONLY. The bot
+# webhook stays on the internal docker network (Chatwoot calls
+# fastapi:8000 directly) and must not be reachable through the proxy:
+# with REQUIRE_BOT_AUTH=false the webhook trusts whoever reaches it, so
+# proxying the whole app would let anyone on the LAN puppet the bot.
+bot.lan {
+    tls internal
+    handle /health {
+        reverse_proxy fastapi:8000
+    }
+    handle {
+        respond 404
+    }
+}
+
+chatwoot.lan {
+    tls internal
+    reverse_proxy chatwoot:3000
+}
+
+evolution.lan {
+    tls internal
+    reverse_proxy evolution-api:8080
+}
+
+uptime.lan {
+    tls internal
+    reverse_proxy uptime-kuma:3001
+}
+
+dozzle.lan {
+    tls internal
+    reverse_proxy dozzle:8080
+}
+
+# ----------------------------------------------------------------- PROD
+# Uncomment when deploying behind a real domain. Steps:
+#  1. Set CADDY_EMAIL in .env to a real address.
+#  2. Uncomment the global `email` block below.
+#  3. Replace `support.example.com` with your domain.
+#  4. Point the domain's A/AAAA at this host.
+#  5. Open TCP 80 and 443 on the firewall — Let's Encrypt needs :80 for
+#     the HTTP-01 challenge (or use DNS-01 with a Caddy DNS plugin).
+#  6. `docker compose up -d --force-recreate caddy`
+#  7. To keep the bot webhook off scanners, set BOT_WEBHOOK_PATH in .env
+#     to a long random string and configure Chatwoot Agent Bot to call
+#     `https://bot.support.example.com/chatwoot/webhook/<that-value>`.
+#
+# {
+#     email {$CADDY_EMAIL}
+# }
+#
+# support.example.com {
+#     reverse_proxy chatwoot:3000
+# }
+#
+# bot.support.example.com {
+#     @bot path /chatwoot/webhook/{$BOT_WEBHOOK_PATH}
+#     handle @bot {
+#         reverse_proxy fastapi:8000
+#     }
+#     handle {
+#         respond 404
+#     }
+# }
+#
+# evolution.support.example.com {
+#     # Restrict to the office IP — Evolution's manager UI is sensitive.
+#     @allowed remote_ip 203.0.113.0/24
+#     handle @allowed {
+#         reverse_proxy evolution-api:8080
+#     }
+#     handle {
+#         respond 403
+#     }
+# }

@@ -1,0 +1,24 @@
+# Local development overrides. Layer on top of the base compose:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#
+# This publishes FastAPI on host:8000 so smoke-test scripts can reach it
+# directly without going through Caddy / *.lan DNS.
+
+services:
+  fastapi:
+    ports:
+      - "8000:8000"
+    environment:
+      LOG_LEVEL: DEBUG
+      # Chatwoot v4 Agent Bot doesn't authenticate webhooks. Trust the
+      # docker network in dev; tighten with BOT_WEBHOOK_PATH or
+      # REQUIRE_BOT_AUTH for prod.
+      REQUIRE_BOT_AUTH: "false"
+
+  uptime-kuma:
+    ports:
+      - "3001:3001"
+
+  dozzle:
+    ports:
+      - "9999:8080"

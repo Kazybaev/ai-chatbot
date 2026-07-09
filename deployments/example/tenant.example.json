@@ -1,0 +1,51 @@
+{
+  "_help": "Манифест клиента для scripts/provision_tenant.py. Скопируйте в deployments/<кейс>/tenant.json и заполните. Поля со значением TBD заполняются в процессе (account_id — после создания Account, dify_api_key — после импорта чатфлоу). Секреты (BOT_WEBHOOK_PATH, пароли) генерирует сам скрипт. Подробности — docs/onboarding_checklist.md.",
+
+  "stack_name": "acme",
+  "topology": "shared",
+  "_topology_help": "shared = модель A½ (общая платформа, у нас); dedicated = модель A (полный стек, обычно у клиента on-prem).",
+
+  "brand": "ACME Support",
+  "service_name": "acme",
+
+  "default_lang": "ru",
+  "languages": ["ru", "en"],
+  "timezone": "Asia/Bishkek",
+  "off_hours_start": "20:00",
+  "off_hours_end": "09:00",
+
+  "platform": {
+    "chatwoot_base_url": "http://chatwoot:3000",
+    "dify_base_url": "https://dify.example.com/v1",
+    "evolution_base_url": "http://evolution-api:8080"
+  },
+
+  "chatwoot_account_id": "TBD",
+  "dify_api_key": "TBD",
+  "evolution_instance_name": "acme",
+
+  "channels": ["whatsapp", "telegram"],
+  "_channels_help": "Любой набор из: whatsapp, telegram, email, instagram, messenger, web. whatsapp требует Evolution instance; push-каналы (telegram/instagram/messenger/web) требуют публичный вход в Chatwoot (Cloudflare Tunnel).",
+
+  "alerts": {
+    "telegram_bot_token": "",
+    "telegram_chat_id": ""
+  },
+
+  "operators": [
+    { "name": "Иван Оператор", "email": "operator@acme.example", "role": "agent" }
+  ],
+
+  "knowledge_base_sources": [
+    "экспорт переписок WhatsApp",
+    "FAQ на сайте",
+    "PDF-инструкции"
+  ],
+
+  "governance": {
+    "hosting": "our_servers",
+    "_hosting_values": "our_servers | client_premises",
+    "dpa_signed": false,
+    "data_retention_days": 7
+  }
+}

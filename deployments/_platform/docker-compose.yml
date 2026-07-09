@@ -1,0 +1,53 @@
+name: platform
+
+# Общий фронт-прокси + мониторинг платформы A½. Разворачивается один раз.
+# Chatwoot / Dify / Evolution живут в своих compose-проектах и ТОЖЕ
+# присоединяются к внешней сети platform_net (создать заранее:
+#   docker network create platform_net).
+
+networks:
+  platform_net:
+    external: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  uptime_kuma_data:
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  caddy:
+    image: caddy:2.8
+    container_name: platform-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env}
+      CADDY_EMAIL: ${CADDY_EMAIL:-}
+      ADMIN_ALLOW_CIDR: ${ADMIN_ALLOW_CIDR:-127.0.0.1/32}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - platform_net
+    logging: *default-logging
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: platform-uptime
+    restart: unless-stopped
+    volumes:
+      - uptime_kuma_data:/app/data
+    networks:
+      - platform_net
+    expose:
+      - "3001"
+    logging: *default-logging
